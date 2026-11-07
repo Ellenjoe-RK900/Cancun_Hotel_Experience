@@ -1,4 +1,5 @@
 
+
 import os
 import re
 import time
@@ -175,12 +176,9 @@ def capacidad_hotel(hotel_id):
         abort(404)
 
     if "capacidad_total" not in hotel:
-        anteriores = reservas.count_documents({
-            "hotel_id": hotel_id,
-            "estado": "confirmada"
-        })
-
-        capacidad = int(hotel.get("habitaciones", 0)) + anteriores
+        # 'habitaciones' representa la capacidad inicial, no un stock
+        # que disminuya por cada reserva en esta versión.
+        capacidad = int(hotel.get("habitaciones", 0))
 
         hoteles.update_one(
             {
@@ -213,6 +211,53 @@ def habitaciones_ocupadas(hotel_id, entrada, salida):
             }
         ]
     })
+
+
+def disponibilidad_hotel(hotel, entrada=None, salida=None):
+    """Disponibilidad para noches concretas; por defecto, esta noche."""
+    if entrada is None:
+        entrada = date.today().isoformat()
+    if salida is None:
+        salida = (date.today() + timedelta(days=1)).isoformat()
+    total = int(hotel.get("capacidad_total", hotel.get("habitaciones", 0)))
+    ocupadas = habitaciones_ocupadas(hotel["_id"], entrada, salida)
+    disponibles = max(0, total - ocupadas)
+    return disponibles, total, ocupadas
+
+
+def hotel_para_mostrar(hotel, entrada=None, salida=None):
+    """Copia de presentación: no altera la capacidad guardada en Atlas."""
+    copia = dict(hotel)
+    disponibles, total, ocupadas = disponibilidad_hotel(hotel, entrada, salida)
+    copia["habitaciones"] = disponibles
+    copia["habitaciones_disponibles"] = disponibles
+    copia["capacidad_total"] = total
+    copia["habitaciones_ocupadas"] = ocupadas
+    copia["agotado"] = disponibles == 0
+    copia["pocas_habitaciones"] = 0 < disponibles <= 3
+    return copia
+
+
+def maximo_reservas_simultaneas(hotel_id):
+    """Pico de reservas activas superpuestas; salida no ocupa la noche."""
+    eventos = []
+    docs = reservas.find({
+        "hotel_id": hotel_id,
+        "$or": [
+            {"estado": "confirmada"},
+            {"estado": "temporal", "vence_en": {"$gt": ahora()}}
+        ]
+    }, {"entrada": 1, "salida": 1})
+    for r in docs:
+        if r.get("entrada") and r.get("salida"):
+            eventos.append((r["entrada"], 1))
+            eventos.append((r["salida"], -1))
+    eventos.sort(key=lambda evento: (evento[0], evento[1]))
+    actual = maximo = 0
+    for _, cambio in eventos:
+        actual += cambio
+        maximo = max(maximo, actual)
+    return maximo
 
 
 def hotel_data(form):
@@ -253,6 +298,7 @@ def hotel_data(form):
 
 
 def serialize_hotel(h):
+    disponibles, total, ocupadas = disponibilidad_hotel(h)
     return {
         "id": str(h["_id"]),
         "nombre": h["nombre"],
@@ -260,13 +306,16 @@ def serialize_hotel(h):
         "descripcion": h.get("descripcion", ""),
         "imagen": h.get("imagen", ""),
         "precio": h["precio"],
-        "habitaciones": h.get(
-            "capacidad_total", h.get("habitaciones", 0)
-        )
+        "habitaciones": disponibles,
+        "capacidad_total": total,
+        "habitaciones_ocupadas": ocupadas,
+        "agotado": disponibles == 0,
+        "pocas_habitaciones": 0 < disponibles <= 3
     }
 
 
 # PAGINA PRINCIPAL
+
 
 @app.route("/")
 def index():
@@ -279,11 +328,50 @@ def index():
         ]
     } if q else {}
 
+    lista_hoteles = list(
+        hoteles.find(filtro).sort("nombre", 1)
+    )
+
+    entrada = date.today().isoformat()
+    salida = (date.today() + timedelta(days=1)).isoformat()
+
+    for hotel in lista_hoteles:
+        hotel_id = hotel["_id"]
+
+        if "capacidad_total" not in hotel:
+            with bloquear_hotel(hotel_id):
+                capacidad_hotel(hotel_id)
+            hotel = hoteles.find_one({"_id": hotel_id})
+
+        capacidad = int(
+            hotel.get(
+                "capacidad_total",
+                hotel.get("habitaciones", 0)
+            )
+        )
+
+        ocupadas = habitaciones_ocupadas(
+            hotel_id,
+            entrada,
+            salida
+        )
+
+        hotel["disponibles"] = max(
+            0, capacidad - ocupadas
+        )
+
+        hotel["agotado"] = hotel["disponibles"] == 0
+
+        hotel["pocas_habitaciones"] = (
+            0 < hotel["disponibles"] <= 3
+        )
+
     return render_template(
         "index.html",
-        hoteles=list(hoteles.find(filtro).sort("nombre", 1)),
+        hoteles=lista_hoteles,
         q=q
     )
+
 
 
 @app.route("/hotel/<hotel_id>")
@@ -293,7 +381,7 @@ def detalle(hotel_id):
     if not hotel:
         abort(404)
 
-    return render_template("detalle.html", hotel=hotel)
+    return render_template("detalle.html", hotel=hotel_para_mostrar(hotel))
 
 
 # REGISTRO Y ACCESO
@@ -405,12 +493,12 @@ def editar(hotel_id):
             with bloquear_hotel(identificador):
                 vencer_reservas()
 
-                if reservas.count_documents({
-                    "hotel_id": identificador,
-                    "estado": {"$in": ["confirmada", "temporal"]}
-                }) > 0:
-                    data.pop("habitaciones", None)
-                    data.pop("capacidad_total", None)
+                minimo = maximo_reservas_simultaneas(identificador)
+                if data["capacidad_total"] < minimo:
+                    raise ValueError(
+                        f"No puedes reducir a {data['capacidad_total']} habitaciones: "
+                        f"hay hasta {minimo} reservas activas para fechas coincidentes."
+                    )
 
                 hoteles.update_one(
                     {"_id": identificador},
