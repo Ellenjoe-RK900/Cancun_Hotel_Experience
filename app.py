@@ -1,16 +1,16 @@
-
-
 import os
 import re
 import time
 import uuid
+import io
+import qrcode
 from contextlib import contextmanager
 from datetime import datetime, timezone, date, timedelta
 from functools import wraps
 
 from bson import ObjectId
 from flask import (
-    Flask, abort, flash, jsonify, redirect,
+    Flask, abort, flash, jsonify, redirect, send_file,
     render_template, request, session, url_for
 )
 from pymongo import MongoClient, ReturnDocument
@@ -38,14 +38,18 @@ db = client["cancun_hotel_experience"]
 hoteles = db["hoteles"]
 usuarios = db["usuarios"]
 reservas = db["reservas"]
+ofertas = db["ofertas"]
 
 usuarios.create_index("correo", unique=True)
+reservas.create_index("qr_token", unique=True, sparse=True)
 reservas.create_index([
     ("hotel_id", 1),
     ("estado", 1),
     ("entrada", 1),
     ("salida", 1)
 ])
+
+ofertas.create_index([("hotel_id", 1), ("activa", 1)])
 
 DURACION_RESERVA = timedelta(minutes=5)
 
@@ -373,7 +377,6 @@ def index():
     )
 
 
-
 @app.route("/hotel/<hotel_id>")
 def detalle(hotel_id):
     hotel = hoteles.find_one({"_id": oid(hotel_id)})
@@ -382,6 +385,136 @@ def detalle(hotel_id):
         abort(404)
 
     return render_template("detalle.html", hotel=hotel_para_mostrar(hotel))
+
+
+
+# OFERTAS Y PROMOCIONES CHEX
+# Los intervalos de estancia son inclusivos para entrada y salida;
+# una oferta aplica solo si cubre todas las noches de la reserva.
+
+def oferta_vigente(oferta, entrada, salida):
+    """La promoción se puede contratar durante su vigencia.
+
+    Las reservas pueden tener fechas de estancia posteriores al fin de la
+    promoción. Se mantienen las fechas de estancia antiguas solo como datos
+    históricos, sin usarlas para restringir el descuento.
+    """
+    hoy = date.today().isoformat()
+    return (oferta.get("activa", False)
+            and oferta.get("publicar_desde", "0000-01-01") <= hoy
+            and oferta.get("publicar_hasta", "9999-12-31") >= hoy)
+
+
+def buscar_oferta(hotel_id, entrada, salida, codigo=""):
+    """Escoge la mejor promoción válida, nunca suma descuentos."""
+    candidatas = []
+    for oferta in ofertas.find({"hotel_id": hotel_id, "activa": True}):
+        clave = oferta.get("codigo", "").strip().upper()
+        solicitado = codigo.strip().upper()
+        if solicitado:
+            if clave != solicitado:
+                continue
+        elif clave:
+            continue
+        if oferta_vigente(oferta, entrada, salida):
+            candidatas.append(oferta)
+    return max(candidatas, key=lambda o: o["descuento"], default=None)
+
+
+def oferta_data(form):
+    titulo = form.get("titulo", "").strip()
+    descripcion = form.get("descripcion", "").strip()
+    codigo = form.get("codigo", "").strip().upper()
+    if not titulo or len(titulo) > 100 or len(descripcion) > 500:
+        raise ValueError("Indica un título (máximo 100 caracteres) y una descripción breve.")
+    if codigo and not re.fullmatch(r"[A-Z0-9_-]{3,20}", codigo):
+        raise ValueError("El código debe tener entre 3 y 20 letras, números, guiones o guiones bajos.")
+    try:
+        descuento = int(form.get("descuento", ""))
+    except (TypeError, ValueError):
+        raise ValueError("El descuento debe ser un número entero.")
+    if not 1 <= descuento <= 90:
+        raise ValueError("El descuento debe estar entre 1% y 90%.")
+    hotel_id = oid(form.get("hotel_id", ""))
+    if not hoteles.find_one({"_id": hotel_id}, {"_id": 1}):
+        raise ValueError("El hotel seleccionado no existe.")
+    campos = {}
+    for clave in ("publicar_desde", "publicar_hasta"):
+        valor = form.get(clave, "").strip()
+        try:
+            campos[clave] = date.fromisoformat(valor).isoformat()
+        except (ValueError, TypeError):
+            raise ValueError("Completa las fechas de inicio y finalización.")
+    if campos["publicar_hasta"] < campos["publicar_desde"]:
+        raise ValueError("La fecha de finalización no puede ser anterior al inicio.")
+    return {"hotel_id": hotel_id, "titulo": titulo, "descripcion": descripcion,
+            "codigo": codigo, "descuento": descuento,
+            "activa": form.get("activa") == "on", **campos}
+
+
+@app.get("/ofertas")
+def ver_ofertas():
+    hoy = date.today().isoformat()
+    lista = []
+    for o in ofertas.find({"activa": True, "publicar_desde": {"$lte": hoy}, "publicar_hasta": {"$gte": hoy}}).sort("descuento", -1):
+        if o.get("codigo", "").strip():
+            continue  # No publicar promociones privadas que requieren código.
+        hotel = hoteles.find_one({"_id": o["hotel_id"]})
+        if not hotel:
+            continue
+        o["hotel"] = hotel
+        o["precio_oferta"] = round(float(hotel["precio"]) * (100 - o["descuento"]) / 100, 2)
+        lista.append(o)
+    return render_template("ofertas.html", ofertas=lista)
+
+
+@app.get("/admin/ofertas")
+@admin_required
+def admin_ofertas():
+    lista = list(ofertas.find().sort("creada_en", -1))
+    nombres = {h["_id"]: h["nombre"] for h in hoteles.find({}, {"nombre": 1})}
+    return render_template("admin_ofertas.html", ofertas=lista, nombres=nombres)
+
+
+@app.route("/admin/ofertas/nueva", methods=["GET", "POST"])
+@admin_required
+def nueva_oferta():
+    if request.method == "POST":
+        try:
+            data = oferta_data(request.form)
+            data["creada_en"] = ahora()
+            ofertas.insert_one(data)
+            flash("Oferta creada correctamente.", "success")
+            return redirect(url_for("admin_ofertas"))
+        except ValueError as e:
+            flash(str(e), "danger")
+    return render_template("formulario_oferta.html", oferta=None, hoteles=list(hoteles.find().sort("nombre", 1)))
+
+
+@app.route("/admin/ofertas/<oferta_id>/editar", methods=["GET", "POST"])
+@admin_required
+def editar_oferta(oferta_id):
+    identificador = oid(oferta_id)
+    oferta = ofertas.find_one({"_id": identificador})
+    if not oferta:
+        abort(404)
+    if request.method == "POST":
+        try:
+            data = oferta_data(request.form)
+            ofertas.update_one({"_id": identificador}, {"$set": data})
+            flash("Oferta actualizada.", "success")
+            return redirect(url_for("admin_ofertas"))
+        except ValueError as e:
+            flash(str(e), "danger")
+    return render_template("formulario_oferta.html", oferta=oferta, hoteles=list(hoteles.find().sort("nombre", 1)))
+
+
+@app.post("/admin/ofertas/<oferta_id>/eliminar")
+@admin_required
+def eliminar_oferta(oferta_id):
+    ofertas.delete_one({"_id": oid(oferta_id)})
+    flash("Oferta eliminada. Las reservas existentes conservan su precio.", "success")
+    return redirect(url_for("admin_ofertas"))
 
 
 # REGISTRO Y ACCESO
@@ -522,9 +655,9 @@ def eliminar(hotel_id):
     identificador = oid(hotel_id)
 
     with bloquear_hotel(identificador):
-        if reservas.count_documents({"hotel_id": identificador}) > 0:
+        if reservas.count_documents({"hotel_id": identificador}) > 0 or ofertas.count_documents({"hotel_id": identificador}) > 0:
             flash(
-                "No se puede eliminar un hotel con historial de reservas.",
+                "No se puede eliminar un hotel con reservas u ofertas asociadas.",
                 "warning"
             )
         else:
@@ -582,6 +715,15 @@ def reservar(hotel_id):
             hotel = hoteles.find_one({"_id": identificador})
             instante = ahora()
 
+            codigo = request.form.get("codigo_oferta", "").strip().upper()
+            oferta = buscar_oferta(identificador, entrada.isoformat(), salida.isoformat(), codigo)
+            if codigo and (not oferta or oferta.get("codigo") != codigo):
+                flash("El código promocional no es válido para estas fechas.", "warning")
+                return redirect(url_for("detalle", hotel_id=hotel_id))
+            total_original = round(hotel["precio"] * (salida - entrada).days, 2)
+            descuento = oferta["descuento"] if oferta else 0
+            total_final = round(total_original * (100 - descuento) / 100, 2)
+
             reserva = {
                 "hotel_id": identificador,
                 "usuario_id": oid(session["uid"]),
@@ -590,9 +732,12 @@ def reservar(hotel_id):
                 "salida": salida.isoformat(),
                 "huespedes": huespedes,
                 "noches": (salida - entrada).days,
-                "total": round(
-                    hotel["precio"] * (salida - entrada).days, 2
-                ),
+                "total": total_final,
+                "total_original": total_original,
+                "descuento_porcentaje": descuento,
+                "oferta_id": oferta["_id"] if oferta else None,
+                "oferta_titulo": oferta["titulo"] if oferta else "",
+                "codigo_oferta": oferta.get("codigo", "") if oferta else "",
                 "cantidad": 1,
                 "estado": "temporal",
                 "creado_en": instante,
@@ -621,9 +766,29 @@ def mis_reservas():
 
     docs = list(
         reservas.find({
-            "usuario_id": oid(session["uid"])
+            "usuario_id": oid(session["uid"]),
+            "oculta_historial": {"$ne": True}
         }).sort("creado_en", -1)
     )
+
+    # MongoDB/PyMongo devuelve fechas UTC sin tzinfo por defecto.
+    # Entregar al navegador segundos Unix evita sumar el desfase local.
+    for r in docs:
+        vence = r.get("vence_en")
+        if isinstance(vence, datetime):
+            if vence.tzinfo is None:
+                vence = vence.replace(tzinfo=timezone.utc)
+            r["vence_timestamp_ms"] = int(vence.timestamp() * 1000)
+
+    # Compatibilidad con reservas confirmadas antes de añadir el QR.
+    for r in docs:
+        if r.get("estado") == "confirmada" and not r.get("qr_token"):
+            token = uuid.uuid4().hex
+            reservas.update_one(
+                {"_id": r["_id"], "qr_token": {"$exists": False}},
+                {"$set": {"qr_token": token}}
+            )
+            r["qr_token"] = reservas.find_one({"_id": r["_id"]}, {"qr_token": 1}).get("qr_token")
 
     return render_template(
         "reservas.html",
@@ -661,7 +826,8 @@ def confirmar(reserva_id):
                 {
                     "$set": {
                         "estado": "confirmada",
-                        "confirmada_en": instante
+                        "confirmada_en": instante,
+                        "qr_token": original.get("qr_token") or uuid.uuid4().hex
                     }
                 }
             )
@@ -682,6 +848,41 @@ def confirmar(reserva_id):
         flash(str(e), "warning")
 
     return redirect(url_for("mis_reservas"))
+
+
+# VERIFICACION PUBLICA DE RESERVA MEDIANTE QR
+
+@app.get("/verificar-reserva/<token>")
+def verificar_reserva(token):
+    if not re.fullmatch(r"[0-9a-f]{32}", token):
+        abort(404)
+    # Actualizar los estados de las reservas temporales vencidas.
+    vencer_reservas()
+    r = reservas.find_one({"qr_token": token})
+    if not r:
+        abort(404)
+    return render_template("verificar_reserva.html", reserva=r)
+
+
+@app.get("/reserva/<reserva_id>/qr.png")
+@login_required
+def qr_reserva(reserva_id):
+    r = reservas.find_one({
+        "_id": oid(reserva_id),
+        "usuario_id": oid(session["uid"]),
+        "estado": "confirmada",
+        "qr_token": {"$exists": True}
+    })
+    if not r:
+        abort(404)
+    url = url_for("verificar_reserva", token=r["qr_token"], _external=True)
+    imagen = qrcode.make(url)
+    archivo = io.BytesIO()
+    imagen.save(archivo, format="PNG")
+    archivo.seek(0)
+    respuesta = send_file(archivo, mimetype="image/png", download_name="qr-reserva.png")
+    respuesta.headers["Cache-Control"] = "no-store"
+    return respuesta
 
 
 # CANCELAR RESERVA
@@ -732,6 +933,28 @@ def cancelar(reserva_id):
     except RuntimeError as e:
         flash(str(e), "warning")
 
+    return redirect(url_for("mis_reservas"))
+
+
+# OCULTAR RESERVAS ANTIGUAS DEL HISTORIAL DEL USUARIO
+# Conserva el registro en MongoDB para auditoría y para evitar
+# modificar accidentalmente la ocupación de habitaciones.
+
+@app.post("/reserva/<reserva_id>/eliminar-historial")
+@login_required
+def eliminar_reserva_historial(reserva_id):
+    resultado = reservas.update_one(
+        {
+            "_id": oid(reserva_id),
+            "usuario_id": oid(session["uid"]),
+            "estado": {"$in": ["cancelada", "vencida"]}
+        },
+        {"$set": {"oculta_historial": True, "oculta_en": ahora()}}
+    )
+    if resultado.matched_count:
+        flash("Reserva retirada de tu historial.", "success")
+    else:
+        flash("Solo puedes retirar reservas canceladas o vencidas.", "warning")
     return redirect(url_for("mis_reservas"))
 
 

@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="container py-5" style="max-width:700px">
+  <div class="card shadow-sm rounded-4"><div class="card-body p-4">
+    <h1 class="h3 mb-3">Verificación de reservación</h1>
+    {% if reserva.estado == 'confirmada' %}
+      <div class="alert alert-success"><strong>Reserva confirmada y vigente</strong></div>
+    {% elif reserva.estado == 'cancelada' %}
+      <div class="alert alert-danger"><strong>Reserva cancelada — no válida</strong></div>
+    {% else %}
+      <div class="alert alert-warning"><strong>Estado: {{ reserva.estado }}</strong></div>
+    {% endif %}
+    <p><strong>Hotel:</strong> {{ reserva.hotel_nombre }}</p>
+    <p><strong>Entrada:</strong> {{ reserva.entrada }}</p>
+    <p><strong>Salida:</strong> {{ reserva.salida }}</p>
+    <p><strong>Huéspedes:</strong> {{ reserva.huespedes }}</p>
+    <p><strong>Noches:</strong> {{ reserva.noches }}</p>
+    <p><strong>Identificador:</strong> {{ reserva._id }}</p>
+    <p class="small text-muted">El estado se consulta en el sistema al abrir esta página. No acredita identidad ni pago.</p>
+  </div></div>
+</div>
+{% endblock %}

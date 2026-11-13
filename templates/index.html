@@ -1,124 +1,59 @@
-
 {% extends 'base.html' %}
+{% block title %}CHEX | Hoteles en Cancún{% endblock %}
 {% block content %}
-
-<section class="hero p-5 mb-5 text-white">
-  <div class="hero-content w-100">
-    <div class="hero-eyebrow mb-3">
-      Cancún · Caribe mexicano
-    </div>
-    <h1 class="mb-3">
-      Tu próxima escapada<br>comienza aquí
-    </h1>
-    <p class="mb-4">
-      Descubre experiencias frente al mar, rincones inolvidables
-      y estancias inspiradas en la belleza de Cancún.
-    </p>
-    <form class="hero-search d-flex gap-2" method="get">
-      <input class="form-control" name="q" value="{{ q }}"
-             placeholder="¿Qué hotel o zona deseas explorar?"
-             aria-label="Buscar hotel o zona">
-      <button class="btn btn-warning" type="submit">
-        Buscar hoteles
-      </button>
-    </form>
-  </div>
+<section class="chex-hero">
+  <div class="chex-hero-shade"></div>
+  <div class="chex-hero-copy"><span>EL CARIBE MEXICANO TE ESPERA</span><h1>Cancún</h1><p>México</p></div>
 </section>
-
-<section class="mb-4">
-  <div class="section-kicker mb-2">
-    Hospitalidad y experiencias
-  </div>
-  <h2 class="section-heading mb-2">
-    Encuentra tu lugar ideal
-  </h2>
-  <p class="text-secondary mb-0">
-    Explora nuestra selección de alojamientos de demostración.
-  </p>
+<section class="chex-search-wrap" aria-label="Buscar hoteles">
+  <form class="chex-search-bar" action="{{ url_for('index') }}" method="get">
+    <label class="chex-search-field chex-search-destination"><span>¿A DÓNDE QUIERES IR?</span><input name="q" value="{{ q }}" placeholder="Hotel o zona de Cancún" aria-label="Hotel o zona"></label>
+    <div class="chex-search-field chex-search-static"><span>DESTINO</span><strong>Cancún, Quintana Roo</strong></div>
+    <div class="chex-search-field chex-search-static"><span>¿QUÉ BUSCAS?</span><strong>Hoteles y experiencias</strong></div>
+    <button class="chex-search-submit" type="submit">Buscar</button>
+  </form>
+  <p class="chex-search-note">La disponibilidad del catálogo corresponde a esta noche. Selecciona un hotel para consultar otras fechas y huéspedes.</p>
 </section>
-
-<div class="alert alert-info mb-4">
-  La disponibilidad mostrada corresponde a la noche de hoy.
-  Para otras fechas, consulta los detalles del hotel.
-</div>
-
-<div class="row g-4 mb-5">
-  {% for h in hoteles %}
-  <div class="col-md-6 col-lg-4">
-    <article class="card hotel-card h-100 shadow-sm">
-
-      {% if h.imagen %}
-      <img class="card-img-top hotel-img"
-           src="{{ h.imagen }}"
-           alt="Imagen de {{ h.nombre }}"
-           loading="lazy">
-      {% else %}
-      <div class="hotel-img placeholder-image">
-        Cancún
+<nav class="chex-section-nav" aria-label="Secciones de Cancún">
+  <a href="#hoteles">Hoteles</a><a href="#experiencias">Fotografías</a><a href="#ofertas">Ofertas</a><a href="#hoteles">Destinos</a><a href="#experiencias">Descubre Cancún</a>
+</nav>
+<section class="container chex-main-section" id="hoteles">
+  <div class="chex-section-heading"><div><span>DESCUBRE TU PRÓXIMA ESTANCIA</span><h2>Hoteles en Cancún</h2><p>Explora nuestras opciones y reserva con disponibilidad actualizada.</p></div><span class="chex-count">{{ hoteles|length }} hoteles</span></div>
+  <div class="chex-hotels-list">
+    {% for h in hoteles %}
+    <article class="chex-hotel-card">
+      <div class="chex-hotel-photo">
+        {% if h.imagen %}<img src="{{ h.imagen }}" alt="Fotografía de {{ h.nombre }}" loading="lazy">{% else %}<div class="chex-photo-placeholder">CHEX · CANCÚN</div>{% endif %}
+        <span class="chex-photo-badge">CHEX</span>
       </div>
-      {% endif %}
-
-      <div class="card-body d-flex flex-column">
-        <div class="hotel-zone mb-2">{{ h.zona }}</div>
-
-        <h5 class="mb-3">{{ h.nombre }}</h5>
-
-        <p class="text-secondary">
-          {{ h.descripcion[:130] }}
-        </p>
-
-        <div class="mt-auto">
-          <div class="hotel-price mb-2">
-            {{ h.precio|mxn }} <small>/ noche</small>
+      <div class="chex-hotel-info">
+        <div class="chex-hotel-top"><span>⌖ &nbsp; {{ h.zona }}</span><span class="chex-hotel-category">CANCÚN · MÉXICO</span></div>
+        <h3>{{ h.nombre }}</h3>
+        <div class="chex-tags"><span>ESTANCIA EN CANCÚN</span><span>RESERVA EN LÍNEA</span><span>CONFIRMACIÓN CON QR</span></div>
+        <p class="chex-hotel-description">{{ (h.descripcion or 'Descubre este alojamiento y consulta sus habitaciones disponibles.')[:190] }}</p>
+        <div class="chex-hotel-bottom">
+          <div>
+            {% if h.agotado %}<span class="chex-stock chex-stock-empty">Agotado para esta noche</span>
+            {% elif h.pocas_habitaciones %}<span class="chex-stock chex-stock-low">¡Últimas {{ h.disponibles }} habitaciones!</span>
+            {% else %}<span class="chex-stock chex-stock-ok">{{ h.disponibles }} habitaciones disponibles esta noche</span>{% endif %}
+            <div class="chex-price-label">Desde</div><div class="chex-price">{{ h.precio|mxn }} <small>/ noche</small></div>
           </div>
-
-          {% if h.agotado %}
-          <div class="alert alert-danger py-2">
-            <strong>¡Agotado!</strong><br>
-            No quedan habitaciones para esta noche.
-          </div>
-
-          {% elif h.pocas_habitaciones %}
-          <div class="alert alert-warning py-2">
-            <strong>¡Últimas habitaciones!</strong><br>
-            Solo quedan {{ h.disponibles }}
-            habitaciones disponibles.
-          </div>
-
-          {% else %}
-          <div class="alert alert-success py-2">
-            <strong>Habitaciones disponibles:</strong>
-            {{ h.disponibles }}
-          </div>
-          {% endif %}
-
-          <a class="btn btn-primary w-100"
-             href="{{ url_for('detalle', hotel_id=h._id) }}">
-            {% if h.agotado %}
-              Consultar otras fechas
-            {% else %}
-              Explorar hotel
-            {% endif %}
-          </a>
-
+          <a class="chex-red-button" href="{{ url_for('detalle', hotel_id=h._id) }}">{% if h.agotado %}Consultar fechas{% else %}Ver hotel{% endif %}</a>
         </div>
       </div>
     </article>
+    {% else %}
+    <div class="chex-empty"><h3>No encontramos hoteles</h3><p>Prueba con otro nombre o zona. Si aún no hay hoteles registrados, el administrador puede agregarlos.</p><a href="{{ url_for('index') }}">Ver todos los hoteles</a></div>
+    {% endfor %}
   </div>
-
-  {% else %}
-  <div class="col-12">
-    <div class="empty-hotels">
-      <h3 class="section-heading fs-4">
-        Próximamente, nuevas experiencias
-      </h3>
-      <p class="mb-0">
-        Todavía no hay hoteles registrados.
-        El administrador puede agregar el primero.
-      </p>
-    </div>
+</section>
+<section class="chex-offers-section" id="ofertas"><div class="container"><div class="chex-section-heading"><div><span>PLANEA TU ESCAPADA</span><h2>Experiencias destacadas</h2><p>Ideas para descubrir Cancún y elegir tu próxima estancia.</p></div></div>
+  <div class="chex-offers-grid">
+    <a href="#hoteles" class="chex-offer chex-offer-one"><span>CHEX EXPERIENCE</span><h3>Escápate al Caribe</h3><p>Explora nuestros hoteles frente al mar.</p><b>Ver hoteles →</b></a>
+    <a href="#hoteles" class="chex-offer chex-offer-two"><span>DESCUBRE CANCÚN</span><h3>Momentos inolvidables</h3><p>Encuentra el alojamiento ideal para tu viaje.</p><b>Explorar →</b></a>
+    <a href="#hoteles" class="chex-offer chex-offer-three"><span>RESERVA CON CONFIANZA</span><h3>Tu estancia, a tu ritmo</h3><p>Reserva temporal de cinco minutos y verificación QR.</p><b>Consultar hoteles →</b></a>
   </div>
-  {% endfor %}
-</div>
-
+  <p class="chex-disclaimer">Estas tarjetas son promocionales e informativas; no representan descuentos ni tarifas especiales.</p>
+</div></section>
+<section class="container chex-experience-section" id="experiencias"><div><span class="chex-eyebrow">CONOCE EL DESTINO</span><h2>Vive el Caribe con CHEX</h2><p>Playas, paisajes y experiencias que hacen de Cancún un destino especial. Consulta los detalles de cada hotel para conocer su oferta.</p><a class="chex-red-button" href="#hoteles">Explorar hoteles</a></div><div class="chex-experience-image" role="img" aria-label="Playa tropical en Cancún"></div></section>
 {% endblock %}

@@ -1,0 +1,12 @@
+{% extends 'base.html' %}
+{% block title %}Administrar ofertas | CHEX{% endblock %}
+{% block content %}
+<section class="container py-5 chex-admin-page">
+ <div class="chex-admin-heading chex-rise"><div><p class="chex-kicker">PANEL DE ADMINISTRACIÓN</p><h1>Ofertas y promociones</h1><p>Crea, edita y administra descuentos por hotel.</p></div><a class="chex-action" href="{{ url_for('nueva_oferta') }}">+ Crear oferta</a></div>
+ <div class="chex-admin-table-wrap chex-rise chex-delay-1"><div class="table-responsive"><table class="table chex-admin-table align-middle mb-0"><thead><tr><th>Oferta</th><th>Hotel</th><th>Descuento</th><th>Vigencia</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
+ {% for o in ofertas %}<tr><td><strong>{{ o.titulo }}</strong><div class="small text-secondary">{{ o.codigo or 'Sin código' }}</div></td><td>{{ nombres.get(o.hotel_id, 'Hotel no disponible') }}</td><td><span class="badge bg-danger">{{ o.descuento }}%</span></td><td>{{ o.publicar_desde }} a {{ o.publicar_hasta }}</td><td>{% if o.activa %}<span class="chex-status chex-status-ok">Activa</span>{% else %}<span class="chex-status chex-status-empty">Inactiva</span>{% endif %}</td><td><div class="chex-admin-actions"><a class="btn btn-sm btn-outline-primary" href="{{ url_for('editar_oferta', oferta_id=o._id) }}">Editar</a><form method="post" action="{{ url_for('eliminar_oferta', oferta_id=o._id) }}" onsubmit="return confirm('¿Eliminar esta oferta?')"><button class="btn btn-sm btn-outline-danger">Eliminar</button></form></div></td></tr>
+ {% else %}<tr><td colspan="6" class="text-center p-5">Aún no has registrado ofertas.</td></tr>{% endfor %}
+ </tbody></table></div></div><p class="chex-admin-footnote">Las ofertas eliminadas no alteran el precio de las reservas existentes.</p>
+ <a href="{{ url_for('admin') }}" class="chex-back-link">Volver a administración de hoteles</a>
+</section>
+{% endblock %}

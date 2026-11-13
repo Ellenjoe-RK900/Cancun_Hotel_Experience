@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+{% block title %}{{ 'Editar oferta' if oferta else 'Crear oferta' }} | CHEX{% endblock %}
+{% block content %}
+<section class="container py-5 chex-admin-page">
+ <div class="mb-4 chex-rise"><p class="chex-kicker">CHEX · PROMOCIONES</p><h1 class="fw-bold">{{ 'Editar oferta' if oferta else 'Crear nueva oferta' }}</h1><p class="text-secondary">Configura el descuento, el hotel y las fechas de vigencia.</p></div>
+ <form method="post" class="chex-editor-card chex-rise chex-delay-1" style="max-width:950px;margin:auto">
+  <div class="chex-fields-grid">
+   <div class="chex-field chex-span-2"><label for="titulo">Nombre de la oferta</label><input id="titulo" name="titulo" class="form-control" maxlength="100" required value="{{ oferta.titulo if oferta else '' }}" placeholder="Escapada al Caribe"></div>
+   <div class="chex-field chex-span-2"><label for="hotel_id">Hotel participante</label><select id="hotel_id" name="hotel_id" class="form-select" required><option value="">Selecciona un hotel</option>{% for h in hoteles %}<option value="{{ h._id }}" {% if oferta and oferta.hotel_id == h._id %}selected{% endif %}>{{ h.nombre }}</option>{% endfor %}</select></div>
+   <div class="chex-field"><label for="descuento">Descuento (%)</label><input id="descuento" type="number" name="descuento" class="form-control" min="1" max="90" required value="{{ oferta.descuento if oferta else 15 }}"></div>
+   <div class="chex-field"><label for="codigo">Código promocional (opcional)</label><input id="codigo" name="codigo" class="form-control" maxlength="20" pattern="[A-Za-z0-9_-]{3,20}" value="{{ oferta.codigo if oferta else '' }}" placeholder="CHEX15"><small>Si queda vacío, el descuento se aplica automáticamente.</small></div>
+   <div class="chex-field"><label for="publicar_desde">Fecha de inicio</label><input id="publicar_desde" type="date" name="publicar_desde" class="form-control" required value="{{ oferta.publicar_desde if oferta else '' }}"></div>
+   <div class="chex-field"><label for="publicar_hasta">Fecha de finalización</label><input id="publicar_hasta" type="date" name="publicar_hasta" class="form-control" required value="{{ oferta.publicar_hasta if oferta else '' }}"></div>
+   <div class="chex-field chex-span-2"><label for="descripcion">Descripción breve</label><textarea id="descripcion" name="descripcion" maxlength="500" class="form-control" rows="3">{{ oferta.descripcion if oferta else '' }}</textarea></div>
+   <div class="chex-span-2"><label class="d-flex align-items-center gap-2"><input type="checkbox" name="activa" {% if not oferta or oferta.activa %}checked{% endif %}> Oferta activa</label></div>
+  </div>
+  <div class="chex-form-footer mt-4"><a class="chex-back-link" href="{{ url_for('admin_ofertas') }}">Cancelar</a><button class="chex-action" type="submit">Guardar oferta</button></div>
+ </form>
+</section>
+{% endblock %}

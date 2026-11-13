@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% block title %}Ofertas | CHEX{% endblock %}
+{% block content %}
+<section class="container py-5 chex-offers-page">
+  <div class="mb-4 chex-rise"><p class="chex-kicker">CHEX · PROMOCIONES</p><h1 class="fw-bold">Ofertas para tu próxima estancia</h1><p class="text-secondary">Promociones públicas vigentes, sujetas a disponibilidad.</p></div>
+  <div class="row g-4">
+  {% for o in ofertas %}
+    <div class="col-lg-4 col-md-6 chex-rise" style="animation-delay:{{ (loop.index0 % 5) * 0.09 }}s">
+      <article class="card h-100 shadow-sm overflow-hidden">
+        {% if o.hotel.imagen %}<img src="{{ o.hotel.imagen }}" alt="{{ o.hotel.nombre }}" style="height:230px;width:100%;object-fit:cover" loading="lazy">{% endif %}
+        <div class="card-body p-4">
+          <span class="badge bg-danger mb-3">{{ o.descuento }}% de descuento</span>
+          <h2 class="h4 fw-bold">{{ o.titulo }}</h2><p class="mb-1">{{ o.hotel.nombre }}</p><p class="small text-secondary">{{ o.hotel.zona }}</p>
+          {% if o.descripcion %}<p>{{ o.descripcion }}</p>{% endif %}
+          <p class="small mb-1">Vigente hasta {{ o.publicar_hasta }}</p>
+          <div class="d-flex gap-2 align-items-center mb-3"><del class="text-secondary">{{ o.hotel.precio|mxn }}</del><strong class="fs-4">{{ o.precio_oferta|mxn }}</strong></div>
+          <p class="small text-secondary">Precio orientativo por noche; el total se calcula al reservar.</p>
+          <a class="chex-action" href="{{ url_for('detalle', hotel_id=o.hotel._id) }}">Ver hotel y reservar</a>
+        </div>
+      </article>
+    </div>
+  {% else %}
+    <div class="col-12"><div class="alert alert-info">No hay promociones públicas vigentes en este momento.</div></div>
+  {% endfor %}
+  </div>
+</section>
+{% endblock %}

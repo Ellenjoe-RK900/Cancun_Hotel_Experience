@@ -1,140 +1,190 @@
-
 {% extends 'base.html' %}
-
 {% block content %}
+{% set amenidades = hotel.get('amenidades', []) %}
+{% set fotos = hotel.get('galeria', []) %}
+{% set disponibles = hotel.get('disponibles', none) %}
+<style>
+.chex-detail{--chex-red:#e90036;--chex-ink:#142b39;color:var(--chex-ink)}
+.chex-detail .detail-hero{position:relative;min-height:520px;margin:-24px calc(50% - 50vw) 0;display:flex;align-items:flex-end;background:#16394b;overflow:hidden}
+.chex-detail .detail-hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.chex-detail .detail-hero:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(4,18,27,.38),transparent 36%,rgba(4,18,27,.82))}
+.chex-detail .detail-hero-content{position:relative;z-index:1;color:white;padding:100px max(24px,calc((100vw - 1160px)/2)) 60px;width:100%}
+.chex-detail .detail-hero h1{font-size:clamp(2.5rem,5vw,4.5rem);font-weight:800;color:white;margin:12px 0}
+.chex-detail .detail-kicker{letter-spacing:.2em;font-weight:700;font-size:.78rem;text-transform:uppercase}
+.chex-detail .detail-tabs{position:sticky;top:0;z-index:20;background:white;border-bottom:1px solid #e3e8ed;box-shadow:0 4px 14px #132b3910;overflow-x:auto}
+.chex-detail .detail-tabs-inner{display:flex;gap:24px;max-width:1160px;margin:auto;padding:17px 18px;white-space:nowrap}
+.chex-detail .detail-tabs a{color:var(--chex-ink);font-weight:700;text-decoration:none;font-size:.91rem}
+.chex-detail .detail-tabs a:hover{color:var(--chex-red)}
+.chex-detail .detail-container{max-width:1160px;margin:auto;padding:38px 16px}
+.chex-detail .detail-section{scroll-margin-top:90px;padding:24px 0 38px;border-bottom:1px solid #e9edf1}
+.chex-detail h2{font-weight:800;margin-bottom:20px}
+.chex-detail .feature-chip{display:inline-flex;align-items:center;border:1px solid #bcc8d0;border-radius:30px;padding:7px 13px;margin:0 8px 9px 0;font-size:.82rem;font-weight:700}
+.chex-detail .feature-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;background:#f0f3f5;padding:28px;border-radius:20px}
+.chex-detail .feature-grid span{background:white;border-radius:12px;padding:16px;font-weight:600}
+.chex-detail .booking-card{background:#fff;border:1px solid #e1e7eb;border-radius:20px;padding:26px;box-shadow:0 12px 30px #102c3912}
+.chex-detail .booking-card .btn-chex{background:var(--chex-red);border:0;color:white;border-radius:10px;padding:14px 18px;font-weight:800;width:100%}
+.chex-detail .booking-card .btn-chex:hover{background:#c9002f}
+.chex-detail .availability{padding:13px 15px;border-radius:10px;font-weight:700;margin-bottom:18px;background:#eaf6ee;color:#176d3b}
+.chex-detail .availability.low{background:#fff1df;color:#965900}
+.chex-detail .availability.out{background:#fde8eb;color:#a50e29}
+.chex-detail .gallery-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.chex-detail .gallery-grid img{width:100%;height:210px;object-fit:cover;border-radius:14px}
+.chex-detail .muted{color:#617482}
+@media(max-width:767px){.chex-detail .detail-hero{min-height:410px}.chex-detail .feature-grid{grid-template-columns:1fr 1fr;padding:16px}.chex-detail .gallery-grid{grid-template-columns:1fr 1fr}.chex-detail .gallery-grid img{height:145px}}
 
-<div class="row g-4">
-
-    <div class="col-lg-7">
-        <h1>{{ hotel.nombre }}</h1>
-
-        <p class="text-secondary">{{ hotel.zona }}</p>
-
-        {% if hotel.imagen %}
-        <img
-            class="img-fluid rounded-4 mb-3"
-            src="{{ hotel.imagen }}"
-            alt="{{ hotel.nombre }}"
-        >
-        {% endif %}
-
-        <p>{{ hotel.descripcion }}</p>
-
-        <h4>{{ hotel.precio|mxn }} por noche</h4>
-
-        <p class="text-secondary">
-            Habitaciones registradas:
-            {{ hotel.capacidad_total|default(hotel.habitaciones) }}
-        </p>
-
-        <div class="alert alert-info">
-            La disponibilidad se comprobará según
-            las fechas que selecciones.
-        </div>
+/* CHEX · ficha oscura con buscador integrado en la portada */
+body:has(.chex-detail){background:#081827!important;color:#eef5fb!important}
+body:has(.chex-detail) main{background:#081827!important}
+body:has(.chex-detail) .chex-header{position:absolute!important;top:0;left:0;right:0;width:100%;z-index:1100;background:linear-gradient(180deg,rgba(3,14,27,.83),rgba(3,14,27,0))!important;box-shadow:none!important;border:0!important}
+body:has(.chex-detail) .chex-header a,body:has(.chex-detail) .chex-header .chex-logo{color:#fff!important}
+body:has(.chex-detail) .chex-header .chex-logo-dot{color:#ed0038!important}
+.chex-detail{--chex-ink:#f1f6fa;color:#f1f6fa;background:#081827}
+.chex-detail .detail-hero{min-height:720px;margin-top:0;padding-bottom:175px;align-items:center;background:#10263c}
+.chex-detail .detail-hero:after{background:linear-gradient(180deg,rgba(2,13,25,.48),rgba(2,13,25,.05) 38%,rgba(2,13,25,.8) 100%)}
+.chex-detail .detail-hero-content{padding-top:175px;padding-bottom:55px}
+.chex-detail .chex-hero-booking{position:absolute;z-index:4;left:50%;transform:translateX(-50%);bottom:26px;width:min(1400px,94%)}
+.chex-detail .chex-hero-booking-label{color:#fff;font-weight:750;font-size:.82rem;letter-spacing:.12em;margin:0 0 10px;text-shadow:0 2px 8px #0008}
+.chex-detail #form-reserva-chex{display:grid;grid-template-columns:1fr 1fr .75fr 190px;align-items:stretch;background:#f7f9fb;border-radius:12px;overflow:hidden;box-shadow:0 16px 40px #0006}
+.chex-detail #form-reserva-chex label{display:block;margin:0;padding:14px 18px 0;font-size:.73rem;letter-spacing:.06em;color:#58697b;font-weight:800}
+.chex-detail #form-reserva-chex input{margin:0!important;border:0;border-radius:0;background:#f7f9fb;color:#142b39;padding:9px 18px 17px;height:50px;font-weight:700;box-shadow:none}
+.chex-detail #form-reserva-chex label:nth-of-type(2),.chex-detail #form-reserva-chex label:nth-of-type(3){border-left:1px solid #dce3e9}
+.chex-detail #form-reserva-chex{grid-template-rows:auto auto}
+.chex-detail #form-reserva-chex label[for=entrada]{grid-column:1;grid-row:1}
+.chex-detail #form-reserva-chex #entrada{grid-column:1;grid-row:2}
+.chex-detail #form-reserva-chex label[for=salida]{grid-column:2;grid-row:1}
+.chex-detail #form-reserva-chex #salida{grid-column:2;grid-row:2}
+.chex-detail #form-reserva-chex label[for=huespedes]{grid-column:3;grid-row:1}
+.chex-detail #form-reserva-chex #huespedes{grid-column:3;grid-row:2}
+.chex-detail #form-reserva-chex .btn-chex{grid-column:4;grid-row:1/3;border:0;border-radius:0;background:#e90036;color:white;font-weight:800;font-size:1rem}
+.chex-detail #form-reserva-chex .btn-chex:hover{background:#c60030}
+.chex-detail .chex-booking-note{margin:9px 0 0;color:#fff;font-size:.82rem;text-shadow:0 1px 5px #000}
+.chex-detail .detail-tabs{background:#102438;border-color:#263c4f}
+.chex-detail .detail-tabs a{color:#eaf1f8}
+.chex-detail .detail-section{border-color:#253b4d}
+.chex-detail .booking-card{background:#11283c;border:1px solid #2c465b;box-shadow:0 12px 30px #0003}
+.chex-detail .feature-chip{border-color:#4b6578;color:#edf5fa}
+.chex-detail .feature-grid{background:#142b40}
+.chex-detail .feature-grid span{background:#203a50;color:#f2f7fb}
+.chex-detail .muted{color:#b2c5d4}
+.chex-detail .availability{background:#163d34;color:#aaf1c6}
+.chex-detail .availability.low{background:#49331c;color:#ffda95}
+.chex-detail .availability.out{background:#4b1c2b;color:#ffb9c9}
+.chex-detail .booking-card .alert-info{background:#153e50;color:#c5eaf5;border-color:#2c6479}
+.chex-detail details{background:#11283c;border:1px solid #294358;border-radius:10px;padding:15px}
+@media(max-width:800px){
+.chex-detail .detail-hero{min-height:820px;padding-bottom:340px}
+.chex-detail .detail-hero-content{padding-top:140px}
+.chex-detail #form-reserva-chex{grid-template-columns:1fr 1fr;grid-template-rows:repeat(4,auto)}
+.chex-detail #form-reserva-chex label[for=entrada]{grid-column:1;grid-row:1}
+.chex-detail #form-reserva-chex #entrada{grid-column:1;grid-row:2}
+.chex-detail #form-reserva-chex label[for=salida]{grid-column:2;grid-row:1}
+.chex-detail #form-reserva-chex #salida{grid-column:2;grid-row:2}
+.chex-detail #form-reserva-chex label[for=huespedes]{grid-column:1/3;grid-row:3}
+.chex-detail #form-reserva-chex #huespedes{grid-column:1/3;grid-row:4}
+.chex-detail #form-reserva-chex .btn-chex{grid-column:1/3;grid-row:5;padding:18px}
+}
+</style>
+<div class="chex-detail">
+  <section class="detail-hero">
+    {% if hotel.imagen %}<img src="{{ hotel.imagen }}" alt="Fotografía de {{ hotel.nombre }}">{% endif %}
+    <div class="detail-hero-content">
+      <div class="detail-kicker">CHEX · Cancún Hotel Experience</div>
+      <h1>{{ hotel.nombre }}</h1>
+      <p class="fs-5 mb-2">⌖ {{ hotel.zona|default('Cancún, Quintana Roo') }}</p>
+      <span class="feature-chip" style="border-color:#ffffffaa;color:white">Estancias en el Caribe</span>
+      {% if hotel.get('categoria') %}<span class="feature-chip" style="border-color:#ffffffaa;color:white">{{ hotel.categoria }}</span>{% endif %}
     </div>
-
-    <div class="col-lg-5">
-
-        <div class="card p-4 shadow-sm">
-
-            <h4>Reservar estancia</h4>
-
-            <p class="small text-secondary">
-                Aparta una habitación durante 5 minutos
-                y confirma antes de que termine el tiempo.
-            </p>
-
-            <form
-                method="post"
-                action="{{ url_for('reservar', hotel_id=hotel._id) }}"
-            >
-
-                <label class="form-label">Entrada</label>
-
-                <input
-                    class="form-control mb-3"
-                    type="date"
-                    name="entrada"
-                    id="entrada"
-                    required
-                >
-
-                <label class="form-label">Salida</label>
-
-                <input
-                    class="form-control mb-3"
-                    type="date"
-                    name="salida"
-                    id="salida"
-                    required
-                >
-
-                <label class="form-label">Huéspedes</label>
-
-                <input
-                    class="form-control mb-3"
-                    type="number"
-                    min="1"
-                    max="8"
-                    value="2"
-                    name="huespedes"
-                    required
-                >
-
-                <button
-                    type="submit"
-                    class="btn btn-primary w-100"
-                >
-                    Apartar habitación por 5 minutos
-                </button>
-
-            </form>
-
-            <p class="small text-secondary mt-3 mb-0">
-                Esta es una simulación.
-                No se realizará ningún cobro.
-            </p>
-
-        </div>
-
+    <div class="chex-hero-booking" id="habitaciones">
+      <div class="chex-hero-booking-label">RESERVA TU ESTANCIA · {{ hotel.nombre }}</div>
+          <form method="post" action="{{ url_for('reservar', hotel_id=hotel._id) }}" id="form-reserva-chex">
+            <label for="entrada" class="form-label fw-semibold">ENTRADA</label>
+            <input class="form-control mb-3" type="date" name="entrada" id="entrada" required>
+            <label for="salida" class="form-label fw-semibold">SALIDA</label>
+            <input class="form-control mb-3" type="date" name="salida" id="salida" required>
+            <label for="huespedes" class="form-label fw-semibold">HUÉSPEDES</label>
+            <input class="form-control mb-3" type="number" min="1" max="8" value="2" name="huespedes" id="huespedes" required>
+            <button type="submit" class="btn-chex">Apartar 5 min</button>
+          </form>
+      <div class="d-flex flex-wrap gap-2 align-items-center mt-2" style="max-width:420px">
+        <label for="codigo_oferta" class="text-white fw-semibold small">¿Tienes código promocional?</label>
+        <input form="form-reserva-chex" type="text" id="codigo_oferta" name="codigo_oferta" maxlength="20" class="form-control" style="max-width:190px" placeholder="Ej. CHEX15">
+      </div>
+      <p class="chex-booking-note">Apartado temporal de 5 minutos · Sin pagos reales</p>
     </div>
-
+  </section>
+  <nav class="detail-tabs" aria-label="Secciones del hotel"><div class="detail-tabs-inner">
+    <a href="#informacion">Información</a><a href="#fotografias">Fotografías</a><a href="#habitaciones">Habitaciones</a><a href="#servicios">Instalaciones</a><a href="#ubicacion">Ubicación</a><a href="#preguntas">Preguntas frecuentes</a>
+  </div></nav>
+  <div class="detail-container">
+    <section class="detail-section" id="informacion">
+      <div class="row g-4"><div class="col-lg-7">
+        <div class="detail-kicker" style="color:var(--chex-red)">Descubre tu próxima estancia</div>
+        <h2 class="mt-2">{{ hotel.nombre }}</h2>
+        <p class="fs-5">{{ hotel.descripcion }}</p>
+        <div class="mt-4">
+          <span class="feature-chip">Cancún · México</span>
+          <span class="feature-chip">Reserva en línea</span>
+          <span class="feature-chip">Verificación con QR</span>
+          {% for amenidad in amenidades %}<span class="feature-chip">{{ amenidad }}</span>{% endfor %}
+        </div>
+        <div class="feature-grid mt-4">
+          <span>✓ Reserva temporal de 5 minutos</span>
+          <span>✓ Confirmación de reserva</span>
+          <span>✓ Código QR verificable</span>
+        </div>
+      </div><div class="col-lg-5">
+        <div class="booking-card">
+          <div class="detail-kicker" style="color:var(--chex-red)">Habitaciones y reservas</div>
+          <h2 class="h3 mt-2">{{ hotel.precio|mxn }} <small class="fs-6 muted">/ noche</small></h2>
+          <p class="muted">Habitaciones registradas: {{ hotel.capacidad_total|default(hotel.habitaciones) }}</p>
+          {% if disponibles is not none %}
+            {% if disponibles|int <= 0 %}<div class="availability out">Agotado para las fechas consultadas</div>
+            {% elif disponibles|int <= 3 %}<div class="availability low">¡Últimas {{ disponibles }} habitaciones disponibles!</div>
+            {% elif disponibles|int <= 5 %}<div class="availability low">Pocas habitaciones disponibles: {{ disponibles }}</div>
+            {% else %}<div class="availability">{{ disponibles }} habitaciones disponibles</div>{% endif %}
+          {% else %}<div class="alert alert-info">La disponibilidad se comprobará según las fechas que selecciones.</div>{% endif %}
+          <p class="small muted mt-3 mb-0">Selecciona las fechas en el formulario superior para solicitar tu apartado.</p>
+        </div>
+      </div></div>
+    </section>
+    <section class="detail-section" id="fotografias"><h2>Fotografías del hotel</h2>
+      <div class="gallery-grid">
+        {% if hotel.imagen %}<img src="{{ hotel.imagen }}" alt="Vista principal de {{ hotel.nombre }}" loading="lazy">{% endif %}
+        {% for foto in fotos %}<img src="{{ foto }}" alt="Galería de {{ hotel.nombre }}" loading="lazy">{% endfor %}
+      </div>
+      {% if not hotel.imagen and not fotos %}<p class="muted">Aún no hay fotografías disponibles.</p>{% endif %}
+    </section>
+    <section class="detail-section" id="servicios"><h2>Instalaciones y servicios</h2>
+      {% if amenidades %}<div class="feature-grid">{% for amenidad in amenidades %}<span>✓ {{ amenidad }}</span>{% endfor %}</div>
+      {% else %}<p class="muted">Los servicios de este hotel se agregarán desde el panel de administración.</p>{% endif %}
+    </section>
+    <section class="detail-section" id="ubicacion"><h2>Ubicación</h2><p>⌖ {{ hotel.zona|default('Cancún, Quintana Roo') }}</p>
+      {% if hotel.get('direccion') %}<p class="muted">{{ hotel.direccion }}</p>{% endif %}
+    </section>
+    <section class="detail-section" id="preguntas"><h2>Preguntas frecuentes</h2>
+      <details class="mb-3"><summary class="fw-semibold">¿Cuánto dura el apartado?</summary><p class="mt-2">El apartado temporal dura 5 minutos. Debes confirmarlo antes de que termine el plazo.</p></details>
+      <details class="mb-3"><summary class="fw-semibold">¿Se realiza algún cobro?</summary><p class="mt-2">No. CHEX es un proyecto educativo y no procesa pagos reales.</p></details>
+      <details><summary class="fw-semibold">¿Cómo verifico mi reserva?</summary><p class="mt-2">Las reservas confirmadas incluyen un código QR para consultar su estado en el sistema.</p></details>
+    </section>
+  </div>
 </div>
-
 <script>
-document.addEventListener("DOMContentLoaded", function () {
-
-    const entrada = document.getElementById("entrada");
-    const salida = document.getElementById("salida");
-
-    const hoy = new Date();
-    const fechaLocal = new Date(
-        hoy.getTime() - hoy.getTimezoneOffset() * 60000
-    ).toISOString().split("T")[0];
-
-    entrada.min = fechaLocal;
-    salida.min = fechaLocal;
-
-    entrada.addEventListener("change", function () {
-
-        if (!entrada.value) return;
-
-        const siguiente = new Date(entrada.value + "T12:00:00");
-        siguiente.setDate(siguiente.getDate() + 1);
-
-        const minimo = new Date(
-            siguiente.getTime() -
-            siguiente.getTimezoneOffset() * 60000
-        ).toISOString().split("T")[0];
-
-        salida.min = minimo;
-
-        if (salida.value && salida.value < minimo) {
-            salida.value = "";
-        }
-    });
-
+document.addEventListener('DOMContentLoaded',function(){
+  const entrada=document.getElementById('entrada');
+  const salida=document.getElementById('salida');
+  if(!entrada||!salida)return;
+  const hoy=new Date();
+  const fechaLocal=new Date(hoy.getTime()-hoy.getTimezoneOffset()*60000).toISOString().split('T')[0];
+  entrada.min=fechaLocal;
+  salida.min=fechaLocal;
+  entrada.addEventListener('change',function(){
+    if(!entrada.value)return;
+    const siguiente=new Date(entrada.value+'T12:00:00');
+    siguiente.setDate(siguiente.getDate()+1);
+    const minimo=new Date(siguiente.getTime()-siguiente.getTimezoneOffset()*60000).toISOString().split('T')[0];
+    salida.min=minimo;
+    if(salida.value&&salida.value<minimo)salida.value='';
+  });
 });
 </script>
-
 {% endblock %}
