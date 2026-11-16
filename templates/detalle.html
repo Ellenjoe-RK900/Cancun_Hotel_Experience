@@ -187,4 +187,13 @@ document.addEventListener('DOMContentLoaded',function(){
   });
 });
 </script>
+
+{% if hotel.etiquetas %}
+<section class="container my-4" aria-label="Servicios del hotel">
+  <h2 class="h4 mb-3">Servicios y características</h2>
+  <div class="chex-preview-tags">
+    {% for etiqueta in hotel.etiquetas %}<span>{{ etiqueta }}</span>{% endfor %}
+  </div>
+</section>
+{% endif %}
 {% endblock %}

@@ -290,6 +290,10 @@ def hotel_data(form):
     if not 0 < precio <= 1000000 or not 0 <= stock <= 10000:
         raise ValueError("Precio o habitaciones fuera de rango.")
 
+    etiquetas_permitidas = ['Todo incluido', 'Frente al mar', 'Alberca', 'Piscina infinity', 'Spa', 'Wi-Fi', 'Restaurante', 'Gimnasio', 'Solo adultos', 'Familiar', 'Estacionamiento', 'Jacuzzi']
+    etiquetas = [etiqueta for etiqueta in form.getlist("etiquetas") if etiqueta in etiquetas_permitidas]
+    etiquetas = list(dict.fromkeys(etiquetas))
+
     return {
         "nombre": nombre,
         "zona": zona,
@@ -297,7 +301,8 @@ def hotel_data(form):
         "imagen": imagen,
         "precio": round(precio, 2),
         "habitaciones": stock,
-        "capacidad_total": stock
+        "capacidad_total": stock,
+        "etiquetas": etiquetas
     }
 
 
@@ -309,6 +314,7 @@ def serialize_hotel(h):
         "zona": h["zona"],
         "descripcion": h.get("descripcion", ""),
         "imagen": h.get("imagen", ""),
+        "etiquetas": h.get("etiquetas", []),
         "precio": h["precio"],
         "habitaciones": disponibles,
         "capacidad_total": total,
