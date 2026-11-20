@@ -51,7 +51,7 @@ reservas.create_index([
 
 ofertas.create_index([("hotel_id", 1), ("activa", 1)])
 
-DURACION_RESERVA = timedelta(minutes=5)
+DURACION_RESERVA = timedelta(seconds=15)
 
 
 # FUNCIONES GENERALES
@@ -757,7 +757,7 @@ def reservar(hotel_id):
         return redirect(url_for("detalle", hotel_id=hotel_id))
 
     flash(
-        "Habitación apartada durante 5 minutos. Confirma antes de que venza.",
+        "Habitación apartada durante 15 segundos. Confirma antes de que venza.",
         "success"
     )
     return redirect(url_for("mis_reservas"))
