@@ -1,22 +1,8 @@
-{% extends 'base.html' %}
-{% block content %}
-<div class="container py-5" style="max-width:700px">
-  <div class="card shadow-sm rounded-4"><div class="card-body p-4">
-    <h1 class="h3 mb-3">Verificación de reservación</h1>
-    {% if reserva.estado == 'confirmada' %}
-      <div class="alert alert-success"><strong>Reserva confirmada y vigente</strong></div>
-    {% elif reserva.estado == 'cancelada' %}
-      <div class="alert alert-danger"><strong>Reserva cancelada — no válida</strong></div>
-    {% else %}
-      <div class="alert alert-warning"><strong>Estado: {{ reserva.estado }}</strong></div>
-    {% endif %}
-    <p><strong>Hotel:</strong> {{ reserva.hotel_nombre }}</p>
-    <p><strong>Entrada:</strong> {{ reserva.entrada }}</p>
-    <p><strong>Salida:</strong> {{ reserva.salida }}</p>
-    <p><strong>Huéspedes:</strong> {{ reserva.huespedes }}</p>
-    <p><strong>Noches:</strong> {{ reserva.noches }}</p>
-    <p><strong>Identificador:</strong> {{ reserva._id }}</p>
-    <p class="small text-muted">El estado se consulta en el sistema al abrir esta página. No acredita identidad ni pago.</p>
-  </div></div>
-</div>
-{% endblock %}
+{% extends 'base.html' %}{% block content %}
+<div class="container py-4" style="max-width:600px"><div class="card p-4 rounded-4 shadow">
+<h1>CHEX | Pase digital</h1><h2 class="h4">{{ reserva.hotel_nombre }}</h2>
+{% set estado = reserva.estado_pase or reserva.estado|upper %}
+<p class="alert {{ 'alert-success' if estado == 'ACTIVO' else 'alert-secondary' if estado == 'UTILIZADO' else 'alert-danger' }}">{{ estado }}</p>
+<p>Folio: <strong>{{ reserva.folio_publico or 'Sin folio' }}</strong></p><p>Entrada: {{ reserva.entrada }} · Salida: {{ reserva.salida }}</p><p>Huéspedes: {{ reserva.huespedes }} · Noches: {{ reserva.noches }}</p>
+<img class="img-fluid mx-auto" width="220" src="{{ url_for('pase_qr', token=reserva.qr_token) }}" alt="QR de reservación"><p>Presenta este pase en recepción. La consulta no consume el pase.</p>
+<div class="d-flex flex-wrap gap-2"><button class="btn btn-primary" onclick="if(navigator.share){navigator.share({title:'Pase CHEX',url:location.href}).catch(()=>{})}else{navigator.clipboard.writeText(location.href).then(()=>alert('Enlace copiado')).catch(()=>prompt('Copia el enlace',location.href))}">Compartir</button><button class="btn btn-outline-secondary" onclick="window.print()">Guardar o imprimir PDF</button></div></div></div>{% endblock %}

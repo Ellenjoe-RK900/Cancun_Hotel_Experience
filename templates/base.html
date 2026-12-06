@@ -26,17 +26,19 @@
   html[data-theme="dark"] .chex-feature span{background:#203248;color:#e5eef7;border-color:#40546b}
   html[data-theme="dark"] .chex-feature input:checked+span{background:#e50037;color:white}
   html[data-theme="dark"] .chex-offers-section{background:#101e2e!important}
-  /* Los mensajes nunca deben flotar sobre el logo o la imagen hero. */
-  .chex-messages{position:relative;z-index:5;padding-top:16px;padding-bottom:0;pointer-events:none}
-  .chex-messages:empty{display:none}
-  .chex-messages .alert{pointer-events:auto;max-width:960px;margin:0 auto 12px;border-radius:12px;box-shadow:0 8px 24px #071c3020}
+  /* Alertas fuera de la barra de navegacion y en el flujo de la pagina */
+  .chex-messages{position:relative!important;inset:auto!important;top:auto!important;left:auto!important;right:auto!important;bottom:auto!important;transform:none!important;float:none!important;display:block!important;width:100%!important;max-width:100%!important;height:auto!important;margin:0!important;padding:14px 20px 0!important;z-index:1!important;pointer-events:auto!important;background:transparent!important}
+  .chex-messages:empty{display:none!important;padding:0!important}
+  .chex-messages .alert{position:relative!important;inset:auto!important;transform:none!important;max-width:1100px;margin:0 auto 12px!important;border-radius:12px;box-shadow:0 8px 24px #071c3020;white-space:normal;overflow-wrap:anywhere}
+  body:has(.chex-messages .alert) .chex-header{position:relative!important;top:auto!important;left:auto!important;background:#071c30!important}
+  body:has(.chex-messages .alert) .chex-detail .detail-hero{margin-top:0!important}
   body:has(.chex-detail) .chex-header{position:relative!important;background:#071c30!important;box-shadow:none!important}
   body:has(.chex-detail) .chex-detail .detail-hero{margin-top:0!important}
   html[data-theme="dark"] .chex-messages .alert-danger{background:#49242c;color:#ffdade;border-color:#86414c}
   html[data-theme="dark"] .chex-messages .alert-warning{background:#493d20;color:#ffe9b2;border-color:#75612f}
   @media(max-width:600px){.chex-theme-toggle .chex-theme-text{display:none}}
   </style>
-</head>
+<link rel="manifest" href="/static/manifest.json"><meta name="theme-color" content="#102c39"><link rel="apple-touch-icon" href="/static/icon-192.png"></head>
 <body>
   <header class="chex-header">
     <div class="chex-header-inner">
@@ -53,7 +55,7 @@
         <button type="button" id="chex-theme-toggle" class="chex-theme-toggle" aria-label="Cambiar tema" aria-pressed="false"><span id="chex-theme-icon">☾</span><span id="chex-theme-text" class="chex-theme-text">Modo oscuro</span></button>
         {% if session.get('uid') %}
           <a href="{{ url_for('mis_reservas') }}">Mis reservas</a>
-          {% if session.get('admin') %}<a href="{{ url_for('admin') }}" class="chex-admin-link">Administrar</a><a href="{{ url_for('admin_ofertas') }}" class="chex-admin-link">Gestionar ofertas</a>{% endif %}
+          {% if session.get('admin') %}<a href="/admin/escaner">Escáner</a><a href="/admin/tablero">Tablero</a><a href="{{ url_for('admin') }}" class="chex-admin-link">Administrar</a><a href="{{ url_for('admin_ofertas') }}" class="chex-admin-link">Gestionar ofertas</a>{% endif %}
           <span class="chex-user">{{ session.get('nombre', '') }}</span>
           <form method="post" action="{{ url_for('logout') }}"><button class="chex-outline-button" type="submit">Salir</button></form>
         {% else %}
@@ -79,7 +81,7 @@
       <a href="{{ url_for('index') }}#contacto">Contacto y ayuda</a>
       {% if session.get('uid') %}
         <a href="{{ url_for('mis_reservas') }}">Mis reservaciones y QR</a>
-        {% if session.get('admin') %}<a href="{{ url_for('admin') }}">Panel de administración</a><a href="{{ url_for('admin_ofertas') }}">Administrar ofertas</a>{% endif %}
+        {% if session.get('admin') %}<a href="/admin/escaner">Escáner</a><a href="/admin/tablero">Tablero</a><a href="{{ url_for('admin') }}">Panel de administración</a><a href="{{ url_for('admin_ofertas') }}">Administrar ofertas</a>{% endif %}
       {% else %}
         <a href="{{ url_for('login') }}">Iniciar sesión</a>
         <a href="{{ url_for('registro') }}">Crear cuenta</a>
@@ -88,12 +90,12 @@
     <div class="chex-sidebar-footer">CHEX · Cancún Hotel Experience<br><small>Proyecto académico de reservaciones</small></div>
   </aside>
 
-  <main>
-    <div class="container chex-flashes chex-messages">
+  <div class="chex-messages">
       {% with messages = get_flashed_messages(with_categories=true) %}
         {% for category, message in messages %}<div class="alert alert-{{ category }}" role="alert">{{ message }}</div>{% endfor %}
       {% endwith %}
-    </div>
+  </div>
+  <main>
     {% block content %}{% endblock %}
   </main>
   <footer class="chex-footer" id="contacto">
@@ -141,5 +143,5 @@
       });
     })();
   </script>
-</body>
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(console.error);</script></body>
 </html>

@@ -28,3 +28,10 @@ Proyecto educativo de catálogo y reservaciones de hoteles ficticios inspirados 
 
 ## Límites de la demostración
 Este proyecto NO consulta hoteles reales, NO cobra pagos y NO ofrece disponibilidad por fecha. El contador `habitaciones` es un inventario global de demostración; no equivale a un calendario de ocupación. La creación de una reserva y la cancelación actualizan dos documentos sin transacción: para uso comercial se deben implementar transacciones MongoDB, controles CSRF, validaciones adicionales, calendario de ocupación, roles y auditoría. No publicar como motor de reservaciones real sin estas mejoras.
+
+## SmartPass — tercer parcial
+Conservar `.env` local y variables de Render. Instalar `python -m pip install -r requirements.txt` y ejecutar `python app.py`. La reserva temporal dura 15 segundos; el pase confirmado vence al mediodía de la salida (Cancún). La validación se habilita desde la fecha de entrada. Los pases utilizados no pueden cancelarse. Las reservas confirmadas anteriores reciben folio al consultarlas o abrir el tablero. El estado_pase es independiente del estado de ocupación.
+
+Rutas: POST /hotel/<hotel_id>/reservar, POST /reserva/<reserva_id>/confirmar, GET /verificar-reserva/<token>, GET /admin/escaner, POST /api/validar-pase (JSON token), GET /admin/tablero, GET /api/estadisticas. Las rutas administrativas requieren sesión de administrador. La PWA usa HTTPS o localhost; la cámara requiere permiso y conexión para cargar la biblioteca. La consulta del pase no lo consume. El tablero se actualiza cada 15 segundos.
+
+Pruebas pendientes en entorno real: T01 reserva y MongoDB; T02 datos incompletos; T03 agotado; T04 primer escaneo en fecha de entrada; T05 segundo escaneo; T06 token inexistente; T07 pase vencido; T08 cancelado; T09 cámara denegada; T10 modo avión; T11 móvil; T12 Render. Comparar cinco registros con tablero. No publicar .env. Integrantes: Jorge Pérez Pool y Jesús Mateo Aguilar Dzul (5APV).

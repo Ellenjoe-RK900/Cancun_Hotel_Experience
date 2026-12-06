@@ -3,3 +3,4 @@ pymongo[srv]>=4.10,<5
 python-dotenv>=1,<2
 gunicorn>=23,<25
 qrcode[pil]==8.2
+tzdata>=2025.1

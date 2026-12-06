@@ -7,6 +7,8 @@ import qrcode
 from contextlib import contextmanager
 from datetime import datetime, timezone, date, timedelta
 from functools import wraps
+from zoneinfo import ZoneInfo
+import secrets
 
 from bson import ObjectId
 from flask import (
@@ -42,6 +44,7 @@ ofertas = db["ofertas"]
 
 usuarios.create_index("correo", unique=True)
 reservas.create_index("qr_token", unique=True, sparse=True)
+reservas.create_index("folio_publico", unique=True, sparse=True)
 reservas.create_index([
     ("hotel_id", 1),
     ("estado", 1),
@@ -786,6 +789,10 @@ def mis_reservas():
                 vence = vence.replace(tzinfo=timezone.utc)
             r["vence_timestamp_ms"] = int(vence.timestamp() * 1000)
 
+    for r in docs:
+        if r.get("estado") == "confirmada":
+            r.update(preparar_pase(r))
+
     # Compatibilidad con reservas confirmadas antes de añadir el QR.
     for r in docs:
         if r.get("estado") == "confirmada" and not r.get("qr_token"):
@@ -833,7 +840,8 @@ def confirmar(reserva_id):
                     "$set": {
                         "estado": "confirmada",
                         "confirmada_en": instante,
-                        "qr_token": original.get("qr_token") or uuid.uuid4().hex
+                        "qr_token": original.get("qr_token") or uuid.uuid4().hex,
+                        **datos_pase(original)
                     }
                 }
             )
@@ -867,6 +875,7 @@ def verificar_reserva(token):
     r = reservas.find_one({"qr_token": token})
     if not r:
         abort(404)
+    r = preparar_pase(r)
     return render_template("verificar_reserva.html", reserva=r)
 
 
@@ -915,12 +924,14 @@ def cancelar(reserva_id):
                 {
                     "_id": identificador,
                     "usuario_id": usuario_id,
-                    "estado": {"$in": ["temporal", "confirmada"]}
+                    "estado": {"$in": ["temporal", "confirmada"]},
+                    "estado_pase": {"$ne": "UTILIZADO"}
                 },
                 {
                     "$set": {
                         "estado": "cancelada",
-                        "cancelada_en": ahora()
+                        "cancelada_en": ahora(),
+                        "estado_pase": "CANCELADO"
                     }
                 }
             )
@@ -993,6 +1004,95 @@ def error(e):
         "error.html",
         mensaje=str(e)
     ), e.code
+
+
+# SMARTPASS: el estado del pase no modifica la ocupación hotelera.
+def datos_pase(r):
+    limite = datetime.combine(date.fromisoformat(r["salida"]), datetime.min.time(), tzinfo=ZoneInfo("America/Cancun")) + timedelta(hours=12)
+    return {"folio_publico": "CHEX-" + secrets.token_hex(6).upper(), "estado_pase": "ACTIVO", "pase_vence_en": limite.astimezone(timezone.utc), "utilizado_en": None, "validado_por": None}
+
+
+def preparar_pase(r):
+    if r.get("estado") == "confirmada" and not r.get("folio_publico"):
+        campos = datos_pase(r)
+        if not r.get("qr_token"):
+            campos["qr_token"] = uuid.uuid4().hex
+        reservas.update_one({"_id": r["_id"], "estado": "confirmada", "folio_publico": {"$exists": False}}, {"$set": campos})
+    reservas.update_one({"_id": r["_id"], "estado_pase": "ACTIVO", "pase_vence_en": {"$lte": ahora()}}, {"$set": {"estado_pase": "VENCIDO"}})
+    return reservas.find_one({"_id": r["_id"]}) or r
+
+
+def actualizar_pases():
+    vencer_reservas()
+    for r in reservas.find({"estado": "confirmada", "folio_publico": {"$exists": False}}):
+        preparar_pase(r)
+    reservas.update_many({"estado_pase": "ACTIVO", "pase_vence_en": {"$lte": ahora()}}, {"$set": {"estado_pase": "VENCIDO"}})
+
+
+@app.get("/pase/<token>/qr.png")
+def pase_qr(token):
+    if not reservas.find_one({"qr_token": token}):
+        abort(404)
+    f = io.BytesIO()
+    qrcode.make(url_for("verificar_reserva", token=token, _external=True)).save(f, format="PNG")
+    f.seek(0)
+    return send_file(f, mimetype="image/png", max_age=0)
+
+
+@app.get("/admin/escaner")
+@admin_required
+def escaner():
+    return render_template("escaner.html")
+
+
+@app.post("/api/validar-pase")
+@admin_required
+def validar_pase():
+    if not request.is_json:
+        return jsonify(mensaje="Solicitud JSON requerida"), 400
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict) or not isinstance(data.get("token"), str):
+        return jsonify(mensaje="Introduce un token o folio"), 400
+    token = data["token"].strip().rstrip("/").split("/")[-1]
+    r = reservas.find_one({"$or": [{"qr_token": token}, {"folio_publico": token.upper()}]})
+    if not r:
+        return jsonify(mensaje="PASE NO ENCONTRADO"), 404
+    r = preparar_pase(r)
+    estado = r.get("estado_pase") or {"cancelada":"CANCELADO", "vencida":"VENCIDO"}.get(r.get("estado"), "NO CONFIRMADO")
+    if estado != "ACTIVO":
+        return jsonify(mensaje=estado), 409
+    hoy = datetime.now(ZoneInfo("America/Cancun")).date().isoformat()
+    if hoy < r["entrada"]:
+        return jsonify(mensaje="Aún no inicia la reservación"), 409
+    instante = ahora()
+    resultado = reservas.find_one_and_update({"_id": r["_id"], "estado": "confirmada", "estado_pase": "ACTIVO", "pase_vence_en": {"$gt": instante}}, {"$set": {"estado_pase": "UTILIZADO", "utilizado_en": instante, "validado_por": oid(session["uid"])}}, return_document=ReturnDocument.AFTER)
+    if not resultado:
+        actual = preparar_pase(r)
+        return jsonify(mensaje=actual.get("estado_pase", "RECHAZADO")), 409
+    return jsonify(mensaje="ACEPTADO", folio=resultado["folio_publico"], hotel=resultado["hotel_nombre"], hora=instante.isoformat())
+
+
+@app.get("/api/estadisticas")
+@admin_required
+def estadisticas():
+    actualizar_pases()
+    estados = {e: reservas.count_documents({"estado_pase": e}) for e in ("ACTIVO", "UTILIZADO", "VENCIDO", "CANCELADO")}
+    estados["VENCIDO"] += reservas.count_documents({"estado":"vencida", "estado_pase":{"$exists":False}})
+    estados["CANCELADO"] += reservas.count_documents({"estado":"cancelada", "estado_pase":{"$exists":False}})
+    top = list(reservas.aggregate([{"$match":{"estado":"confirmada"}}, {"$group":{"_id":"$hotel_nombre","n":{"$sum":1}}}, {"$sort":{"n":-1}}, {"$limit":1}]))
+    recientes = [{"folio":r.get("folio_publico"), "hotel":r.get("hotel_nombre"), "hora":r["utilizado_en"].isoformat()+"Z"} for r in reservas.find({"estado_pase":"UTILIZADO"}).sort("utilizado_en",-1).limit(10)]
+    return jsonify(estados=estados, total=sum(estados.values()), hotel=top[0]["_id"] if top else "Sin datos", recientes=recientes, actualizado=ahora().isoformat())
+
+
+@app.get("/admin/tablero")
+@admin_required
+def tablero():
+    return render_template("tablero.html")
+
+
+@app.get("/sw.js")
+def service_worker():
+    return send_file("static/sw.js", mimetype="application/javascript", max_age=0)
 
 
 if __name__ == "__main__":
